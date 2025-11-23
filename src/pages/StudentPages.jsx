@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
 import { Calendar, MapPin, QrCode, CalendarDays, CheckCircle, XCircle, Clock, AlertCircle, ArrowLeft } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -145,20 +145,20 @@ export const StudentDashboard = ({ setView, lectures, attendanceRecords, lecture
 export const ScanQRCodePage = ({ setView, markAttendance }) => {
     const [scanResult, setScanResult] = useState(null);
     const [isScanning, setIsScanning] = useState(true);
+    const [error, setError] = useState(null);
 
     useEffect(() => {
         if (!isScanning) return;
 
-        const scanner = new Html5QrcodeScanner('reader', {
-            qrbox: { width: 250, height: 250 },
-            fps: 5,
-        });
-
+        const html5QrCode = new Html5Qrcode("reader");
+        
         const onScanSuccess = async (decodedText, decodedResult) => {
-            if (!isScanning) return; 
-            setIsScanning(false); 
+            if (!isScanning) return;
             
             try {
+                await html5QrCode.stop();
+                setIsScanning(false);
+                
                 const url = new URL(decodedText);
                 const lectureId = url.searchParams.get('lectureId');
                 
@@ -181,17 +181,23 @@ export const ScanQRCodePage = ({ setView, markAttendance }) => {
             }
         };
 
-        const onScanFailure = (error) => {
-        };
-
-        scanner.render(onScanSuccess, onScanFailure);
+        const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+        
+        // Start scanning with rear camera directly
+        html5QrCode.start(
+            { facingMode: "environment" }, 
+            config, 
+            onScanSuccess
+        ).catch(err => {
+            console.error("Error starting scanner", err);
+            setError("Could not start camera. Please ensure you have granted camera permissions.");
+        });
 
         return () => {
-            if (scanner && scanner.getState() === 2) { 
-                scanner.clear().catch(error => {
-                    console.error("Failed to clear html5-qrcode scanner.", error);
-                });
+            if (html5QrCode.isScanning) {
+                html5QrCode.stop().catch(err => console.error("Failed to stop scanner", err));
             }
+            html5QrCode.clear();
         };
     }, [isScanning, setView, markAttendance]); 
 
@@ -206,6 +212,12 @@ export const ScanQRCodePage = ({ setView, markAttendance }) => {
                 <h2 className="text-2xl font-bold text-slate-900 mb-2">Scan QR Code</h2>
                 <p className="text-slate-500 mb-6">Align the QR code within the frame to mark your attendance.</p>
                 
+                {error ? (
+                    <div className="p-4 bg-red-50 text-red-600 rounded-xl mb-6">
+                        {error}
+                    </div>
+                ) : null}
+
                 {scanResult ? (
                     <div className="my-8 h-[250px] flex items-center justify-center bg-slate-50 rounded-xl border border-slate-200">
                         <p className="text-emerald-600 font-bold text-lg flex items-center gap-2">
